@@ -6,6 +6,7 @@ clear
 RED="\033[1;31m"
 GREEN="\033[1;32m"
 CYAN="\033[1;36m"
+YELLOW="\033[1;33m"
 RESET="\033[0m"
 
 # ASCII Banner
@@ -28,7 +29,7 @@ echo ""
 read -p "Choose option: " choice
 
 if [ "$choice" != "1" ]; then
-    echo "Exiting..."
+    echo -e "${RED}Exiting...${RESET}"
     exit 0
 fi
 
@@ -46,23 +47,41 @@ echo ""
 echo -e "${GREEN}[*] Setting root password...${RESET}"
 echo "root:$ROOTPASS" | sudo chpasswd
 
-echo -e "${GREEN}[*] Updating SSH config...${RESET}"
+echo -e "${GREEN}[*] Updating SSH configuration...${RESET}"
 
-# Modify sshd_config safely
-sudo sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin yes/g' /etc/ssh/sshd_config
-sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/g' /etc/ssh/sshd_config
+# Enable PasswordAuthentication in cloud config
+if [ -f /etc/ssh/sshd_config.d/60-cloudimg-settings.conf ]; then
+    sudo sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' \
+    /etc/ssh/sshd_config.d/60-cloudimg-settings.conf
+fi
+
+# Create final override config
+echo -e "PermitRootLogin yes\nPasswordAuthentication yes" | \
+sudo tee /etc/ssh/sshd_config.d/zzz-final.conf >/dev/null
 
 echo -e "${GREEN}[*] Restarting SSH service...${RESET}"
 sudo systemctl restart ssh || sudo systemctl restart sshd
 
-echo -e "${GREEN}[*] Verifying config...${RESET}"
+echo -e "${GREEN}[*] Verifying SSH configuration...${RESET}"
 sshd -T | grep -E "permitrootlogin|passwordauthentication"
 
 echo ""
-echo -e "${GREEN}✔ Setup completed!${RESET}"
+echo -e "${GREEN}✔ Setup completed successfully!${RESET}"
 echo ""
-echo "Now you can login using:"
+echo -e "${YELLOW}Login Details:${RESET}"
 echo "User: root"
-echo "Password: (your entered password)"
-echo "IP: Your EC2 Public IP"
+echo "Password: (the password you entered)"
+echo ""
+
+# Try getting public IP automatically
+PUBLIC_IP=$(curl -s ifconfig.me 2>/dev/null)
+
+if [ ! -z "$PUBLIC_IP" ]; then
+    echo "IP: $PUBLIC_IP"
+else
+    echo "IP: Your EC2 Public IP"
+fi
+
+echo ""
+echo -e "${CYAN}You can now login via SSH using root.${RESET}"
 echo ""
